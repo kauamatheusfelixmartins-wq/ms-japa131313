@@ -13,3 +13,8 @@ o token do Home Assistant. A instância deve aceitar requisições do endereço 
 (CORS). O modo demonstração funciona sem configurar nada.
 
 A memória desta versão fica gratuitamente no armazenamento local do celular.
+
+TELA ATIVA
+Dentro do app, toque em “Tela ativa” para solicitar ao navegador que mantenha a
+tela ligada. O sistema pode liberar o bloqueio quando o app fica em segundo plano,
+quando a bateria está baixa ou quando o usuário bloqueia o aparelho.
