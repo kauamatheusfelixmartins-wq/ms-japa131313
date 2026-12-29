@@ -1,0 +1,15 @@
+ULTRO MOBILE — PWA PARA ANDROID E IPHONE
+
+Esta é a versão principal do Ultro. Ela é instalada pelo navegador:
+
+1. Publique esta pasta em um endereço HTTPS.
+2. Abra o endereço no Android, iPhone ou iPad.
+3. Escolha “Adicionar à tela inicial”.
+
+O app roda no próprio celular. O notebook não é necessário para usar o Ultro.
+
+Para controlar dispositivos reais, informe no botão “Conectar minha casa” a URL e
+o token do Home Assistant. A instância deve aceitar requisições do endereço da PWA
+(CORS). O modo demonstração funciona sem configurar nada.
+
+A memória desta versão fica gratuitamente no armazenamento local do celular.
