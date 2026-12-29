@@ -18,3 +18,9 @@ TELA ATIVA
 Dentro do app, toque em “Tela ativa” para solicitar ao navegador que mantenha a
 tela ligada. O sistema pode liberar o bloqueio quando o app fica em segundo plano,
 quando a bateria está baixa ou quando o usuário bloqueia o aparelho.
+
+VOZ
+Toque em “Voz” para falar com a equipe. No modo demonstração, ela entende comandos
+locais como “acende a luz”, “apaga a luz” e “boa noite”, usando os recursos de voz
+disponíveis no navegador do celular.
+
