@@ -1,4 +1,4 @@
-const $=s=>document.querySelector(s),KEY='ultro-mobile-config',MEM='ultro-mobile-memory';let devices=[];const demo=[{id:'light.living_room',name:'Luz da sala',kind:'light',state:'on',isOn:true,source:'Demo'},{id:'media_player.lounge_tv',name:'TV da sala',kind:'tv',state:'playing',isOn:true,source:'Demo'},{id:'switch.office_plug',name:'Tomada do escritório',kind:'plug',state:'off',isOn:false,source:'Demo'},{id:'media_player.xbox',name:'Xbox',kind:'tv',state:'idle',isOn:false,source:'Demo'}];const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));const cfg=()=>JSON.parse(localStorage.getItem(KEY)||'{"demo":true,"url":"","token":""}');
+const $=s=>document.querySelector(s),KEY='ultro-mobile-config',MEM='ultro-mobile-memory',REM='ultron-mobile-reminders-v1',NOTES='ultron-mobile-notes-v1';let devices=[];let currentAgentName='Coordenador';let lastResearchSources=[];const demo=[{id:'light.living_room',name:'Luz da sala',kind:'light',state:'on',isOn:true,source:'Demo'},{id:'media_player.lounge_tv',name:'TV da sala',kind:'tv',state:'playing',isOn:true,source:'Demo'},{id:'switch.office_plug',name:'Tomada do escritório',kind:'plug',state:'off',isOn:false,source:'Demo'},{id:'media_player.xbox',name:'Xbox',kind:'tv',state:'idle',isOn:false,source:'Demo'}];const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));const cfg=()=>JSON.parse(localStorage.getItem(KEY)||'{"demo":true,"url":"","token":""}');
 function map(e){const id=e.entity_id,d=id.split('.')[0],kind=d==='light'?'light':d==='switch'?'plug':d==='media_player'?'tv':null;if(!kind)return null;const on=['on','playing','paused','idle'].includes(e.state);return{id,name:e.attributes?.friendly_name||id,kind,state:e.state,isOn:on,source:'Home Assistant'}}
 async function ha(path,opts={}){const c=cfg();if(!c.url||!c.token)throw Error('Configure o Home Assistant ou use o modo demonstração.');return fetch(c.url.replace(/\/$/,'')+path,{...opts,headers:{Authorization:'Bearer '+c.token,'Content-Type':'application/json',...(opts.headers||{})}})}
 async function load(){const c=cfg();try{if(c.demo){devices=demo}else{const r=await ha('/api/states');if(!r.ok)throw Error('Home Assistant recusou a conexão.');devices=(await r.json()).map(map).filter(Boolean)}$('#connection').textContent=c.demo?'Modo demonstração':'Casa conectada';render();}catch(e){$('#connection').textContent='Verificar conexão';$('#grid').innerHTML=`<div class="empty">${esc(e.message)}<br><small>Em Home Assistant, permita o acesso CORS para o endereço desta PWA.</small></div>`}}
@@ -65,7 +65,7 @@ function addChatMessage(role,text){
   const item=document.createElement('div');
   item.className='chat-message '+(role==='user'?'from-user':'from-ultron');
   const who=document.createElement('b');
-  who.textContent=role==='user'?'Você':'ULTRON';
+  who.textContent=role==='user'?'Você':'ULTRON · '+currentAgentName;
   const body=document.createElement('p');
   body.textContent=text;
   item.append(who,body);
@@ -119,39 +119,159 @@ function safeMemoryRead(){
   try{const value=JSON.parse(localStorage.getItem(MEM)||'[]');return Array.isArray(value)?value:[]}catch{return[]}
 }
 function normalizeText(value){return String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()}
+function routeAgent(text){
+  const t=normalizeText(text);
+  if(/(pesquis|procura|pesquise|fontes|noticias|notícia|wikipedia|o que e|quem foi|quando aconteceu)/.test(t))return{id:'researcher',name:'Pesquisador'};
+  if(/(lembre que|lembra que|guarde|o que voce lembra|o que guardei|minha memoria|esqueca da memoria)/.test(t))return{id:'memory',name:'Memória'};
+  if(/(alarme|lembrete|me avise|me lembre|agenda|rotina|boa noite|comecar o dia|começar o dia)/.test(t))return{id:'planner',name:'Planejador'};
+  if(/(quanto e|quanto é|calcule|calcula|vezes|dividido|multiplicado|mais|menos|raiz quadrada|\d+\s*[+*/-]\s*\d+)/.test(t))return{id:'analyst',name:'Analista'};
+  if(/(luz|luzes|lampada|lâmpada|tomada|casa inteligente|ar condicionado|dispositivo|aparelho)/.test(t))return{id:'home',name:'Casa Inteligente'};
+  if(/(tv|televisao|televisão|xbox|volume|pausar|play|musica|música|filme)/.test(t))return{id:'entertainment',name:'Entretenimento'};
+  if(/(site|pagina|página|html|javascript|app|aplicativo|programar|codigo|código|bug|erro)/.test(t))return{id:'developer',name:'Programador'};
+  if(/(imagem|desenho|3d|documento|projeto|crie|criar|arte)/.test(t))return{id:'creator',name:'Criador'};
+  if(/(dinheiro|financa|finanças|orcamento|orçamento|preco|preço|gasto|investimento)/.test(t))return{id:'finance',name:'Financeiro'};
+  if(/(nemotron|plano complexo|planeje|planejar|decisao|decisão|estrategia|estratégia|organize)/.test(t))return{id:'reasoner',name:'Raciocinador local'};
+  if(/(privacidade|seguranca|segurança|permissao|permissão|conexao|conexão)/.test(t))return{id:'security',name:'Segurança'};
+  if(/(nota|anote|escreva|escrever|rascunho|texto)/.test(t))return{id:'writer',name:'Escrita'};
+  return{id:'communicator',name:'Comunicador'};
+}
+async function researchOnline(query){
+  lastResearchSources=[];
+  const url='https://pt.wikipedia.org/w/api.php?action=query&list=search&format=json&origin=*&utf8=1&srlimit=4&srsearch='+encodeURIComponent(query);
+  let response;
+  try{response=await fetch(url,{headers:{Accept:'application/json'}})}catch{return 'Não consegui acessar a pesquisa agora. Confira a internet e tente novamente.'}
+  if(!response.ok)return 'A pesquisa online respondeu com erro ('+response.status+'). Tente novamente.';
+  let payload;
+  try{payload=await response.json()}catch{return 'A pesquisa online enviou uma resposta inválida.'}
+  const matches=payload?.query?.search;
+  if(!Array.isArray(matches)||!matches.length)return 'Não encontrei resultados na Wikipédia em português. Tente palavras mais específicas.';
+  lastResearchSources=matches.slice(0,4).map(item=>({title:String(item.title||'Resultado'),snippet:String(item.snippet||'').replace(/<[^>]*>/g,'').replace(/&quot;/g,'"').replace(/&#039;/g,"'").replace(/&amp;/g,'&'),url:'https://pt.wikipedia.org/wiki/'+encodeURIComponent(String(item.title||'').replace(/ /g,'_'))}));
+  return 'Pesquisei na Wikipédia em português para “'+query+'”. '+lastResearchSources.slice(0,3).map((item,i)=>(i+1)+'. '+item.title+(item.snippet?': '+item.snippet+'.':'')).join(' ');
+}
+function addResearchSources(){
+  if(!lastResearchSources.length||!chatMessages)return;
+  const latest=chatMessages.lastElementChild;
+  if(!latest)return;
+  const list=document.createElement('div');list.className='research-sources';
+  const label=document.createElement('b');label.textContent='Fontes consultadas';list.appendChild(label);
+  lastResearchSources.forEach(source=>{
+    const link=document.createElement('a');link.href=source.url;link.target='_blank';link.rel='noopener noreferrer';link.textContent=source.title;list.appendChild(link);
+  });
+  latest.appendChild(list);
+}
+function mathAnswer(text){
+  const t=normalizeText(text);
+  const match=t.match(/(-?\d+(?:[.,]\d+)?)\s*(multiplicado por|vezes|dividido por|dividido|mais|menos|x|\*|\/|\+|-)\s*(-?\d+(?:[.,]\d+)?)/);
+  if(!match)return null;
+  const a=Number(match[1].replace(',','.')),b=Number(match[3].replace(',','.'));
+  const op=match[2];let result;
+  if(op==='vezes'||op==='multiplicado por'||op==='x'||op==='*')result=a*b;
+  else if(op==='dividido'||op==='dividido por'||op==='/'){if(b===0)return 'Não dá para dividir por zero.';result=a/b}
+  else if(op==='mais'||op==='+')result=a+b;
+  else result=a-b;
+  return 'O resultado é '+new Intl.NumberFormat('pt-BR',{maximumFractionDigits:8}).format(result)+'.';
+}
+function saveNote(text){
+  let notes=[];try{const parsed=JSON.parse(localStorage.getItem(NOTES)||'[]');if(Array.isArray(parsed))notes=parsed}catch{}
+  notes.push({text,date:new Date().toISOString()});localStorage.setItem(NOTES,JSON.stringify(notes));
+}
 async function answerLocally(rawText){
-  const text=String(rawText||'').trim();
-  const normalized=normalizeText(text);
+  const text=String(rawText||'').trim(),normalized=normalizeText(text);
+  lastResearchSources=[];
   if(!text)return 'Não recebi uma mensagem. Escreva ou fale de novo.';
-  const lights=devices.find(d=>d.kind==='light');
-  const wantsOn=/(acende|acender|liga|ligar|ligue).*(luz|luzes)|(luz|luzes).*(acende|liga|ligar)/.test(normalized);
-  const wantsOff=/(apaga|apagar|desliga|desligar|desligue).*(luz|luzes)|(luz|luzes).*(apaga|desliga)/.test(normalized);
-  if(wantsOn||wantsOff){
-    if(!lights)return 'Não encontrei uma luz conectada. Conecte o Home Assistant em “Conectar minha casa”.';
-    const shouldBeOn=wantsOn;
-    if(lights.isOn!==shouldBeOn)await command(lights.id,shouldBeOn?'on':'off');
-    return 'Pronto. '+lights.name+' está '+(shouldBeOn?'ligada.':'desligada.');
+  const agent=routeAgent(text);currentAgentName=agent.name;
+  if(agent.id==='researcher')return await researchOnline(text);
+  if(agent.id==='analyst'||agent.id==='finance'){
+    const result=mathAnswer(text);
+    if(result)return (agent.id==='finance'?'Financeiro: ':'Analista: ')+result;
+    if(agent.id==='finance')return 'Financeiro ativo. Posso somar gastos e comparar valores; envie os números, por exemplo: “quanto é 125 mais 80?”.';
+    return 'Analista ativo. Envie uma conta com números, como “12 vezes 8” ou “120 dividido por 4”.';
   }
-  if(/(quais|listar|mostra|status|estado).*(dispositivo|aparelho|luz|tv|tomada)/.test(normalized)){
-    if(!devices.length)return 'Ainda não encontrei aparelhos. Conecte o Home Assistant para controlar seus dispositivos.';
-    return 'No momento: '+devices.map(d=>d.name+' '+(d.isOn?'ligado':'desligado')).join('; ')+'.';
-  }
-  const rememberMatch=text.match(/(?:lembre que|lembra que|guarde que|anote que)\s+(.+)/i);
-  if(rememberMatch){
-    const memories=safeMemoryRead();
-    memories.push({text:rememberMatch[1].trim(),date:new Date().toISOString()});
-    localStorage.setItem(MEM,JSON.stringify(memories));
-    memoryLoad();
-    return 'Guardei isso na memória deste aparelho.';
-  }
-  if(/(o que voce lembra|o que você lembra|minha memoria|minha memória|o que guardei)/i.test(text)){
+  if(agent.id==='memory'){
+    const rememberMatch=text.match(/(?:lembre que|lembra que|guarde que|guarde|anote que)\s+(.+)/i);
+    if(rememberMatch){const memories=safeMemoryRead();memories.push({text:rememberMatch[1].trim(),date:new Date().toISOString()});localStorage.setItem(MEM,JSON.stringify(memories));memoryLoad();return 'Guardei isso na memória deste aparelho.'}
     const memories=safeMemoryRead();
     return memories.length?'Você me pediu para lembrar: '+memories.slice(-5).map(x=>x.text).join('; ')+'.':'Ainda não há nada guardado. Diga “lembre que...” para salvar uma informação.';
   }
-  if(/(que horas|horas agora|data de hoje)/i.test(text))return 'Agora são '+new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})+' de '+new Date().toLocaleDateString('pt-BR')+'.';
-  if(/^(oi|olá|ola|bom dia|boa tarde|boa noite)\b/i.test(text))return 'Olá! Sou o ULTRON. Posso conversar por texto e voz, guardar uma memória local e controlar as luzes se o Home Assistant estiver conectado.';
-  if(/(nemotron|raciocinio|raciocínio|ia avançada|modelo de ia)/i.test(text))return 'O agente Nemotron está cadastrado, mas ainda não há um provedor de IA conectado nesta página. Posso usar as funções locais disponíveis.';
-  return 'Recebi: “'+text+'”. Nesta versão consigo responder por voz, guardar memórias e controlar luzes conectadas. Para outras tarefas, preciso que a função correspondente esteja conectada.';
+  if(agent.id==='home'){
+    const light=devices.find(d=>d.kind==='light');
+    const wantsOn=/(acende|acender|liga|ligar|ligue|acenda).*(luz|luzes|lampada)|(luz|luzes|lampada).*(acende|liga|acenda)/.test(normalized);
+    const wantsOff=/(apaga|apagar|desliga|desligar|desligue).*(luz|luzes|lampada)|(luz|luzes|lampada).*(apaga|desliga)/.test(normalized);
+    const plug=devices.find(d=>d.kind==='plug');
+    const plugOn=/(liga|ligar|ligue|ative).*(tomada)|(tomada).*(liga|ligar|ative)/.test(normalized);
+    const plugOff=/(desliga|desligar|desligue).*(tomada)|(tomada).*(desliga|desligar)/.test(normalized);
+    if(wantsOn||wantsOff||plugOn||plugOff){
+      const target=(plugOn||plugOff)?plug:light;
+      if(!target)return 'Não encontrei esse aparelho. Conecte o Home Assistant em “Conectar minha casa”.';
+      const shouldBeOn=wantsOn||plugOn;
+      if(cfg().demo&&target.isOn!==shouldBeOn){await command(target.id,shouldBeOn?'on':'off');return 'Modo demonstração: alterei o estado de '+target.name+' na tela. Conecte o Home Assistant para controlar o aparelho real.'}
+      if(!cfg().demo&&target.isOn!==shouldBeOn)await command(target.id,shouldBeOn?'on':'off');
+      return 'Comando enviado para '+target.name+'. Confira o estado atualizado no cartão do aparelho.';
+    }
+    if(/(status|estado|quais|listar|mostra).*(dispositivo|aparelho|luz|tv|tomada)/.test(normalized)){
+      if(!devices.length)return 'Ainda não encontrei aparelhos. Conecte o Home Assistant para controlar seus dispositivos.';
+      return 'Estado informado pelo painel: '+devices.map(d=>d.name+' '+(d.isOn?'ligado':'desligado')).join('; ')+'.';
+    }
+    return 'Casa Inteligente pronta para comandos de luz e tomada. Para aparelhos reais, conecte o Home Assistant. O modo demonstração altera apenas o estado mostrado na tela.';
+  }
+  if(agent.id==='entertainment'){
+    const target=devices.find(d=>normalizeText(d.name).includes('xbox')&&normalized.includes('xbox'))||devices.find(d=>d.kind==='tv');
+    if(!target)return 'Não encontrei uma TV ou Xbox conectado. Conecte o Home Assistant primeiro.';
+    if(/(liga|ligar|ligue|acenda).*(tv|televisao|xbox)|(tv|televisao|xbox).*(liga|ligar)/.test(normalized)||/(desliga|desligar|desligue).*(tv|televisao|xbox)/.test(normalized)){
+      const on=!/(desliga|desligar|desligue)/.test(normalized);
+      if(cfg().demo){if(target.isOn!==on)await command(target.id,on?'on':'off');return 'Modo demonstração: '+target.name+' ficou '+(on?'ligado':'desligado')+' na tela. Para controlar o aparelho real, conecte o Home Assistant.'}
+      await command(target.id,on?'on':'off');return 'Comando enviado para '+target.name+'.';
+    }
+    if(cfg().demo)return 'Encontrei '+target.name+', mas controle de mídia real exige uma conexão com o Home Assistant.';
+    const cmd=/volume.*(aument|mais|sobe)|aument.*volume/.test(normalized)?'volume_up':/volume.*(baix|menos|desce)|diminu.*volume/.test(normalized)?'volume_down':'play_pause';
+    await command(target.id,cmd);return 'Comando de mídia enviado para '+target.name+'.';
+  }
+  if(agent.id==='planner'){
+    if(/(quais|listar|mostra).*(lembrete|alarme)|meus lembretes/.test(normalized)){
+      const list=(()=>{try{return JSON.parse(localStorage.getItem(REM)||'[]')}catch{return[]}})();
+      const pending=list.filter(item=>!item.done);
+      return pending.length?'Lembretes pendentes: '+pending.map(item=>item.text+' às '+new Date(item.due).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})).join('; ')+'.':'Você não tem lembretes pendentes.';
+    }
+    if(/(apagar|limpar|cancelar).*(lembrete|alarme)/.test(normalized)){localStorage.setItem(REM,'[]');return 'Apaguei os lembretes salvos neste navegador.'}
+    const reminder=text.match(/(?:me lembre|me avise|lembre-me)\s+(?:de\s+)?(.+?)\s+(?:em|daqui a)\s+(\d+)\s*(minutos?|horas?)/i);
+    if(reminder){
+      const amount=Number(reminder[2]),mult=/hora/i.test(reminder[3])?3600000:60000;
+      let list=[];try{list=JSON.parse(localStorage.getItem(REM)||'[]')}catch{}
+      list.push({id:'rem-'+Date.now(),text:reminder[1].trim(),due:Date.now()+amount*mult,done:false});
+      localStorage.setItem(REM,JSON.stringify(list));
+      return 'Salvei o lembrete “'+reminder[1].trim()+'” para daqui a '+amount+' '+reminder[3]+'. Ele toca enquanto o ULTRON estiver aberto nesta página.';
+    }
+    if(/(boa noite|desligar tudo|rotina boa noite)/.test(normalized)){
+      const active=devices.filter(d=>d.kind==='light'&&d.isOn||d.kind==='tv'&&d.isOn);
+      if(!active.length)return 'A rotina Boa noite foi conferida: os aparelhos exibidos já estão desligados.';
+      if(cfg().demo){active.forEach(d=>{d.isOn=false;d.state='off'});render();return 'Modo demonstração: desliguei os aparelhos apenas na tela. Conecte o Home Assistant para executar de verdade.'}
+      for(const d of active)await command(d.id,'off');
+      return 'Enviei o desligamento para '+active.map(d=>d.name).join(', ')+'.';
+    }
+    return 'Planejador ativo. Peça um lembrete como “me lembre de beber água em 10 minutos” ou pergunte pelos seus lembretes.';
+  }
+  if(agent.id==='writer'){
+    const note=text.replace(/^(anote|escreva|escrever|salve uma nota|nota:)\s*/i,'').trim();
+    if(note){saveNote(note);return 'Salvei sua nota neste aparelho: '+note}
+    let notes=[];try{notes=JSON.parse(localStorage.getItem(NOTES)||'[]')}catch{}
+    return notes.length?'Notas locais: '+notes.slice(-5).map(item=>item.text).join('; ')+'.':'Escrita pronta. Diga “anote” seguido do texto para salvar uma nota local.';
+  }
+  if(agent.id==='security'){
+    const config=cfg();
+    return 'Privacidade local: memória e notas ficam neste navegador. Casa inteligente: '+(config.demo?'modo demonstração, sem ação real':'Home Assistant configurado')+'. O microfone só inicia quando você toca em Voz.';
+  }
+  if(agent.id==='developer'){
+    return 'Programador ativo. Posso ajudar com código e estrutura. Esta página ainda não conecta um modelo generativo para criar um site completo; descreva o erro ou peça um exemplo específico.';
+  }
+  if(agent.id==='creator'){
+    return 'Criador ativo. Posso organizar ideias de projeto. Geração de imagem realista e modelo 3D ainda precisam de um serviço de criação conectado nesta página.';
+  }
+  if(agent.id==='reasoner'){
+    return 'Raciocinador local: objetivo — '+text+'.'+String.fromCharCode(10)+'1. Definir o resultado esperado.'+String.fromCharCode(10)+'2. Dividir em etapas e identificar recursos necessários.'+String.fromCharCode(10)+'3. Executar uma etapa por vez e conferir o resultado.'+String.fromCharCode(10)+'Ainda não há um modelo Nemotron conectado; esta resposta usa um roteiro local.';
+  }
+  if(/(que horas|horas agora|data de hoje)/.test(normalized))return 'Agora são '+new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})+' de '+new Date().toLocaleDateString('pt-BR')+'.';
+  if(/^(oi|olá|ola|bom dia|boa tarde|boa noite)\b/.test(normalized))return 'Olá! Sou o ULTRON. Posso pesquisar na Wikipédia, guardar memórias, fazer contas, criar lembretes e controlar dispositivos pelo Home Assistant.';
+  return 'Comunicador ativo. Posso ajudar por voz e texto. Peça uma pesquisa, conta, memória, lembrete ou comando para aparelhos conectados.';
 }
 async function sendChatMessage(text){
   const clean=String(text||'').trim();
