@@ -1,1 +1,14 @@
-{"name":"Ultro — Central inteligente","short_name":"Ultro","start_url":"/","display":"standalone","background_color":"#0b0e14","theme_color":"#e6f45c","description":"Controle local de luzes, TVs, tomadas e Xbox.","icons":[]}
+{
+  "name": "ULTRON — Equipe local",
+  "short_name": "ULTRON",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0b0e14",
+  "theme_color": "#e6f45c",
+  "description": "Núcleo local do ULTRON com agentes, memória e casa inteligente.",
+  "icons": [
+    { "src": "./icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}
