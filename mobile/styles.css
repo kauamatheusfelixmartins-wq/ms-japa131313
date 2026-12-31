@@ -77,3 +77,11 @@ header>button{white-space:nowrap}
   .orb{width:100%;height:235px}
   header>button{flex:1 1 130px;white-space:normal}
 }
+
+@media(max-width:900px){
+  .shell{display:block}
+  aside{display:none}
+  main{width:100%;max-width:none;margin:0;padding:24px clamp(16px,4vw,36px)}
+  .hero{display:flex;flex-direction:column;align-items:stretch}
+  .hero .orb{width:100%;height:235px;display:grid}
+}
