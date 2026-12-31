@@ -37,5 +37,55 @@ const memory=document.createElement('section');memory.className='memory';memory.
 document.querySelectorAll('[data-scroll]').forEach(x=>x.onclick=()=>document.getElementById(x.dataset.scroll)?.scrollIntoView({behavior:'smooth'}));const manifest=document.createElement('link');manifest.rel='manifest';manifest.href='./manifest.json';document.head.appendChild(manifest);if('serviceWorker'in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{});memoryLoad();load();
 let wakeLock=null;const wakeButton=document.createElement('button');wakeButton.className='ghost';wakeButton.textContent='☀ Tela ativa';wakeButton.title='Manter a tela ligada enquanto o Ultro estiver aberto';document.querySelector('header')?.appendChild(wakeButton);async function keepScreenOn(){try{if(!('wakeLock'in navigator)){alert('Este navegador não oferece bloqueio de tela.');return}if(wakeLock){await wakeLock.release();wakeLock=null;wakeButton.textContent='☀ Tela ativa';return}wakeLock=await navigator.wakeLock.request('screen');wakeButton.textContent='☀ Tela ativa: ligada';wakeLock.addEventListener('release',()=>{wakeLock=null;wakeButton.textContent='☀ Tela ativa'});}catch(e){alert('O sistema não permitiu manter a tela ativa. Tente novamente com o app aberto.')}}wakeButton.onclick=keepScreenOn;document.addEventListener('visibilitychange',async()=>{if(document.visibilityState==='visible'&&wakeLock===null&&wakeButton.textContent.includes('ligada')){try{wakeLock=await navigator.wakeLock.request('screen')}catch{}}});
 const mobileManifest=document.createElement('link');mobileManifest.rel='manifest';mobileManifest.href='./manifest.json';document.head.appendChild(mobileManifest);if('serviceWorker'in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{});
-const voiceButton=document.createElement('button');voiceButton.className='ghost';voiceButton.textContent='🎙 Voz';voiceButton.title='Falar com a equipe Ultro';document.querySelector('header')?.appendChild(voiceButton);const SpeechRecognition=window.SpeechRecognition||window.webkitSpeechRecognition;function say(text){if('speechSynthesis'in window){speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text);u.lang='pt-BR';speechSynthesis.speak(u)}}function voiceReply(text){say(text);const live=document.querySelector('#connection');if(live)live.textContent=text}voiceButton.onclick=()=>{if(!SpeechRecognition){alert('O navegador deste celular não oferece reconhecimento de voz.');return}const rec=new SpeechRecognition();rec.lang='pt-BR';rec.interimResults=false;rec.maxAlternatives=1;voiceButton.textContent='🎙 Ouvindo...';rec.onresult=async e=>{const text=e.results[0][0].transcript.toLowerCase();voiceButton.textContent='🎙 Voz';if(/(acende|ligue|liga).*(luz|luzes)/.test(text)){const d=devices.find(x=>x.kind==='light');if(d){if(!d.isOn)await command(d.id,'toggle');voiceReply('Luz ligada.')}else voiceReply('Não encontrei uma luz.')}else if(/(apaga|desligue|desliga).*(luz|luzes)/.test(text)){const d=devices.find(x=>x.kind==='light');if(d){if(d.isOn)await command(d.id,'toggle');voiceReply('Luz desligada.')}else voiceReply('Não encontrei uma luz.')}else if(text.includes('boa noite')){voiceReply('Rotina Boa noite ativada.')}else{voiceReply('Entendi: '+text)}};rec.onerror=()=>{voiceButton.textContent='🎙 Voz';voiceReply('Não consegui ouvir. Tente novamente.')};rec.onend=()=>{if(voiceButton.textContent.includes('Ouvindo'))voiceButton.textContent='🎙 Voz'};rec.start();say('Estou ouvindo')};
+const voiceButton=document.createElement('button');
+voiceButton.className='ghost';
+voiceButton.textContent='🎙 Voz';
+voiceButton.title='Falar com a equipe ULTRON';
+document.querySelector('header')?.appendChild(voiceButton);
+const SpeechRecognition=window.SpeechRecognition||window.webkitSpeechRecognition;
+let activeRecognizer=null;
+function say(text){if('speechSynthesis'in window){speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text);u.lang='pt-BR';speechSynthesis.speak(u)}}
+function voiceReply(text){say(text);const live=document.querySelector('#connection');if(live)live.textContent=text}
+async function ensureMicrophonePermission(){
+  if(!navigator.mediaDevices?.getUserMedia)return true;
+  const stream=await navigator.mediaDevices.getUserMedia({audio:true});
+  stream.getTracks().forEach(track=>track.stop());
+  return true;
+}
+voiceButton.onclick=async()=>{
+  if(!SpeechRecognition){voiceReply('O Chrome deste tablet não oferece reconhecimento de voz. Use o Google Chrome atualizado.');return}
+  if(activeRecognizer){activeRecognizer.stop();activeRecognizer=null;voiceButton.textContent='🎙 Voz';return}
+  const rec=new SpeechRecognition();
+  activeRecognizer=rec;
+  rec.lang='pt-BR';
+  rec.interimResults=false;
+  rec.maxAlternatives=1;
+  rec.continuous=false;
+  rec.onstart=()=>{voiceButton.textContent='🎙 Ouvindo...';voiceReply('Microfone ativo. Estou ouvindo.');};
+  rec.onresult=async e=>{
+    const text=(e.results?.[0]?.[0]?.transcript||'').toLowerCase().trim();
+    voiceButton.textContent='🎙 Voz';
+    activeRecognizer=null;
+    if(!text){voiceReply('Não entendi. Fale novamente.');return}
+    if(/(acende|ligue|liga).*(luz|luzes)/.test(text)){const d=devices.find(x=>x.kind==='light');if(d){if(!d.isOn)await command(d.id,'toggle');voiceReply('Luz ligada.')}else voiceReply('Não encontrei uma luz.')}
+    else if(/(apaga|desligue|desliga).*(luz|luzes)/.test(text)){const d=devices.find(x=>x.kind==='light');if(d){if(d.isOn)await command(d.id,'toggle');voiceReply('Luz desligada.')}else voiceReply('Não encontrei uma luz.')}
+    else if(text.includes('boa noite'))voiceReply('Rotina Boa noite ativada.');
+    else voiceReply('Entendi: '+text);
+  };
+  rec.onerror=e=>{
+    activeRecognizer=null;
+    voiceButton.textContent='🎙 Voz';
+    const messages={ 'not-allowed':'Permissão do microfone negada. No Chrome, toque no cadeado do endereço, permita Microfone e tente novamente.', 'service-not-allowed':'O serviço de voz foi bloqueado. Use o Chrome atualizado e deixe a internet ligada.', 'audio-capture':'Não encontrei o microfone do tablet.', 'no-speech':'Não ouvi sua voz. Fale mais perto e tente novamente.', 'network':'O reconhecimento de voz precisa de internet neste navegador.' };
+    voiceReply(messages[e.error]||('Erro do microfone: '+e.error+'. Tente novamente.'));
+  };
+  rec.onend=()=>{activeRecognizer=null;if(voiceButton.textContent.includes('Ouvindo'))voiceButton.textContent='🎙 Voz'};
+  try{
+    await ensureMicrophonePermission();
+    rec.start();
+  }catch(error){
+    activeRecognizer=null;
+    voiceButton.textContent='🎙 Voz';
+    voiceReply(error?.name==='NotAllowedError'?'Permissão do microfone negada. Libere o Microfone no Chrome.':'Não consegui iniciar o microfone. Feche outras chamadas de voz e tente novamente.');
+  }
+};
 
