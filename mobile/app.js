@@ -40,71 +40,194 @@ const mobileManifest=document.createElement('link');mobileManifest.rel='manifest
 const voiceButton=document.createElement('button');
 voiceButton.className='ghost';
 voiceButton.textContent='🎙 Voz';
-voiceButton.title='Falar com a equipe ULTRON';
-document.querySelector('header')?.appendChild(voiceButton);const voiceTestButton=document.createElement('button');
+voiceButton.title='Começar uma conversa nova com ULTRON';
+document.querySelector('header')?.appendChild(voiceButton);
+const voiceTestButton=document.createElement('button');
 voiceTestButton.className='ghost';
 voiceTestButton.textContent='🔊 Testar voz';
 voiceTestButton.title='Testar a resposta em voz alta';
-voiceTestButton.onclick=()=>say('A voz do ULTRON está funcionando.');
 document.querySelector('header')?.appendChild(voiceTestButton);
+
+const chatMessages=$('#chatMessages');
+const chatStatus=$('#chatStatus');
+const chatTitle=$('#chatTitle');
+const chatForm=$('#chatForm');
+const chatInput=$('#chatInput');
+const newChatButton=$('#newChat');
+const chatMic=$('#chatMic');
 const SpeechRecognition=window.SpeechRecognition||window.webkitSpeechRecognition;
 let activeRecognizer=null;
-function say(text){
-  if(!('speechSynthesis' in window)){alert('A fala não está disponível neste navegador. Use o Google Chrome atualizado.');return}
-  window.speechSynthesis.cancel();
-  const u=new SpeechSynthesisUtterance(text);
-  u.lang='pt-BR';
-  u.volume=1;
-  u.rate=.95;
-  u.pitch=1;
-  const voices=window.speechSynthesis.getVoices();
-  const pt=voices.find(v=>/^pt(-|_)/i.test(v.lang))||voices.find(v=>/portuguese|brasil/i.test(v.name));
-  if(pt)u.voice=pt;
-  window.speechSynthesis.resume();
-  window.speechSynthesis.speak(u);
+let chatNumber=0;
+let currentMessages=[];
+
+function setChatStatus(text){if(chatStatus)chatStatus.textContent=text}
+function addChatMessage(role,text){
+  const item=document.createElement('div');
+  item.className='chat-message '+(role==='user'?'from-user':'from-ultron');
+  const who=document.createElement('b');
+  who.textContent=role==='user'?'Você':'ULTRON';
+  const body=document.createElement('p');
+  body.textContent=text;
+  item.append(who,body);
+  chatMessages?.appendChild(item);
+  if(chatMessages)chatMessages.scrollTop=chatMessages.scrollHeight;
+  currentMessages.push({role,text});
 }
-window.speechSynthesis?.addEventListener?.('voiceschanged',()=>window.speechSynthesis.getVoices());
-function voiceReply(text){say(text);const live=document.querySelector('#connection');if(live)live.textContent=text}
+function startFreshChat(){
+  if(activeRecognizer){try{activeRecognizer.abort()}catch{} activeRecognizer=null}
+  window.speechSynthesis?.cancel();
+  currentMessages=[];
+  chatNumber++;
+  if(chatMessages)chatMessages.replaceChildren();
+  if(chatTitle)chatTitle.textContent='Conversa nova · '+chatNumber;
+  setChatStatus('Conversa pronta. Escreva uma mensagem ou toque em Voz para falar.');
+  document.querySelector('#chat')?.scrollIntoView({behavior:'smooth',block:'center'});
+  chatInput?.focus({preventScroll:true});
+}
+function say(text){
+  return new Promise(resolve=>{
+    if(!('speechSynthesis' in window)){
+      setChatStatus('A fala não está disponível neste navegador. Use o Chrome atualizado e confira o volume de mídia.');
+      resolve(false);
+      return;
+    }
+    try{
+      window.speechSynthesis.cancel();
+      const utterance=new SpeechSynthesisUtterance(text);
+      utterance.lang='pt-BR';
+      utterance.volume=1;
+      utterance.rate=.95;
+      utterance.pitch=1;
+      const voices=window.speechSynthesis.getVoices();
+      const portuguese=voices.find(v=>/^pt[-_]/i.test(v.lang))||voices.find(v=>/portuguese|brasil/i.test(v.name));
+      if(portuguese)utterance.voice=portuguese;
+      utterance.onstart=()=>setChatStatus('ULTRON está respondendo em voz alta…');
+      utterance.onend=()=>{setChatStatus('Resposta falada concluída. Pode continuar nesta conversa.');resolve(true)};
+      utterance.onerror=event=>{setChatStatus('A fala falhou ('+(event.error||'erro do navegador')+'). Confira o volume de mídia e as vozes de texto para fala do Android.');resolve(false)};
+      window.speechSynthesis.resume();
+      window.speechSynthesis.speak(utterance);
+      setTimeout(()=>resolve(true),8000);
+    }catch(error){
+      setChatStatus('Não consegui iniciar a fala neste navegador.');
+      resolve(false);
+    }
+  });
+}
+voiceTestButton.onclick=()=>{if(!currentMessages.length)startFreshChat();addChatMessage('assistant','Teste de voz. Se você ouviu esta frase, a saída de áudio está funcionando.');void say('Teste de voz. Se você ouviu esta frase, a saída de áudio está funcionando.')};
+
+function safeMemoryRead(){
+  try{const value=JSON.parse(localStorage.getItem(MEM)||'[]');return Array.isArray(value)?value:[]}catch{return[]}
+}
+function normalizeText(value){return String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()}
+async function answerLocally(rawText){
+  const text=String(rawText||'').trim();
+  const normalized=normalizeText(text);
+  if(!text)return 'Não recebi uma mensagem. Escreva ou fale de novo.';
+  const lights=devices.find(d=>d.kind==='light');
+  const wantsOn=/(acende|acender|liga|ligar|ligue).*(luz|luzes)|(luz|luzes).*(acende|liga|ligar)/.test(normalized);
+  const wantsOff=/(apaga|apagar|desliga|desligar|desligue).*(luz|luzes)|(luz|luzes).*(apaga|desliga)/.test(normalized);
+  if(wantsOn||wantsOff){
+    if(!lights)return 'Não encontrei uma luz conectada. Conecte o Home Assistant em “Conectar minha casa”.';
+    const shouldBeOn=wantsOn;
+    if(lights.isOn!==shouldBeOn)await command(lights.id,shouldBeOn?'on':'off');
+    return 'Pronto. '+lights.name+' está '+(shouldBeOn?'ligada.':'desligada.');
+  }
+  if(/(quais|listar|mostra|status|estado).*(dispositivo|aparelho|luz|tv|tomada)/.test(normalized)){
+    if(!devices.length)return 'Ainda não encontrei aparelhos. Conecte o Home Assistant para controlar seus dispositivos.';
+    return 'No momento: '+devices.map(d=>d.name+' '+(d.isOn?'ligado':'desligado')).join('; ')+'.';
+  }
+  const rememberMatch=text.match(/(?:lembre que|lembra que|guarde que|anote que)\s+(.+)/i);
+  if(rememberMatch){
+    const memories=safeMemoryRead();
+    memories.push({text:rememberMatch[1].trim(),date:new Date().toISOString()});
+    localStorage.setItem(MEM,JSON.stringify(memories));
+    memoryLoad();
+    return 'Guardei isso na memória deste aparelho.';
+  }
+  if(/(o que voce lembra|o que você lembra|minha memoria|minha memória|o que guardei)/i.test(text)){
+    const memories=safeMemoryRead();
+    return memories.length?'Você me pediu para lembrar: '+memories.slice(-5).map(x=>x.text).join('; ')+'.':'Ainda não há nada guardado. Diga “lembre que...” para salvar uma informação.';
+  }
+  if(/(que horas|horas agora|data de hoje)/i.test(text))return 'Agora são '+new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})+' de '+new Date().toLocaleDateString('pt-BR')+'.';
+  if(/^(oi|olá|ola|bom dia|boa tarde|boa noite)\b/i.test(text))return 'Olá! Sou o ULTRON. Posso conversar por texto e voz, guardar uma memória local e controlar as luzes se o Home Assistant estiver conectado.';
+  if(/(nemotron|raciocinio|raciocínio|ia avançada|modelo de ia)/i.test(text))return 'O agente Nemotron está cadastrado, mas ainda não há um provedor de IA conectado nesta página. Posso usar as funções locais disponíveis.';
+  return 'Recebi: “'+text+'”. Nesta versão consigo responder por voz, guardar memórias e controlar luzes conectadas. Para outras tarefas, preciso que a função correspondente esteja conectada.';
+}
+async function sendChatMessage(text){
+  const clean=String(text||'').trim();
+  if(!clean)return;
+  if(!currentMessages.length){chatNumber++;if(chatTitle)chatTitle.textContent='Conversa '+chatNumber}
+  addChatMessage('user',clean);
+  setChatStatus('A equipe está preparando uma resposta…');
+  if(chatInput)chatInput.value='';
+  if(chatSend)chatSend.disabled=true;
+  try{
+    const answer=await answerLocally(clean);
+    addChatMessage('assistant',answer);
+    await say(answer);
+  }catch(error){
+    const answer='Não consegui concluir esse pedido: '+(error?.message||'falha local');
+    addChatMessage('assistant',answer);
+    setChatStatus(answer);
+    await say(answer);
+  }finally{if(chatSend)chatSend.disabled=false}
+}
+const chatSend=$('#chatSend');
+chatForm?.addEventListener('submit',event=>{event.preventDefault();void sendChatMessage(chatInput?.value||'')});
+newChatButton?.addEventListener('click',startFreshChat);
+
 async function ensureMicrophonePermission(){
   if(!navigator.mediaDevices?.getUserMedia)return true;
   const stream=await navigator.mediaDevices.getUserMedia({audio:true});
   stream.getTracks().forEach(track=>track.stop());
   return true;
 }
-voiceButton.onclick=async()=>{
-  if(!SpeechRecognition){voiceReply('O Chrome deste tablet não oferece reconhecimento de voz. Use o Google Chrome atualizado.');return}
-  if(activeRecognizer){activeRecognizer.stop();activeRecognizer=null;voiceButton.textContent='🎙 Voz';return}
+async function startVoiceConversation(){
+  startFreshChat();
+  if(!SpeechRecognition){
+    const message='O reconhecimento de voz não está disponível neste navegador. Abra a página no Google Chrome atualizado.';
+    setChatStatus(message);addChatMessage('assistant',message);await say(message);return;
+  }
+  if(!window.isSecureContext){
+    const message='O microfone precisa de uma conexão segura. Abra o ULTRON pelo endereço HTTPS do GitHub Pages.';
+    setChatStatus(message);addChatMessage('assistant',message);await say(message);return;
+  }
   const rec=new SpeechRecognition();
   activeRecognizer=rec;
-  rec.lang='pt-BR';
-  rec.interimResults=false;
-  rec.maxAlternatives=1;
-  rec.continuous=false;
-  rec.onstart=()=>{voiceButton.textContent='🎙 Ouvindo...';voiceReply('Microfone ativo. Estou ouvindo.');};
-  rec.onresult=async e=>{
-    const text=(e.results?.[0]?.[0]?.transcript||'').toLowerCase().trim();
-    voiceButton.textContent='🎙 Voz';
-    activeRecognizer=null;
-    if(!text){voiceReply('Não entendi. Fale novamente.');return}
-    if(/(acende|ligue|liga).*(luz|luzes)/.test(text)){const d=devices.find(x=>x.kind==='light');if(d){if(!d.isOn)await command(d.id,'toggle');voiceReply('Luz ligada.')}else voiceReply('Não encontrei uma luz.')}
-    else if(/(apaga|desligue|desliga).*(luz|luzes)/.test(text)){const d=devices.find(x=>x.kind==='light');if(d){if(d.isOn)await command(d.id,'toggle');voiceReply('Luz desligada.')}else voiceReply('Não encontrei uma luz.')}
-    else if(text.includes('boa noite'))voiceReply('Rotina Boa noite ativada.');
-    else voiceReply('Entendi: '+text);
-  };
-  rec.onerror=e=>{
-    activeRecognizer=null;
-    voiceButton.textContent='🎙 Voz';
-    const messages={ 'not-allowed':'Permissão do microfone negada. No Chrome, toque no cadeado do endereço, permita Microfone e tente novamente.', 'service-not-allowed':'O serviço de voz foi bloqueado. Use o Chrome atualizado e deixe a internet ligada.', 'audio-capture':'Não encontrei o microfone do tablet.', 'no-speech':'Não ouvi sua voz. Fale mais perto e tente novamente.', 'network':'O reconhecimento de voz precisa de internet neste navegador.' };
-    voiceReply(messages[e.error]||('Erro do microfone: '+e.error+'. Tente novamente.'));
-  };
-  rec.onend=()=>{activeRecognizer=null;if(voiceButton.textContent.includes('Ouvindo'))voiceButton.textContent='🎙 Voz'};
+  rec.lang='pt-BR';rec.interimResults=false;rec.maxAlternatives=1;rec.continuous=false;
+  voiceButton.disabled=true;if(chatMic)chatMic.disabled=true;
+  setChatStatus('Pedindo acesso ao microfone…');
   try{
     await ensureMicrophonePermission();
+    setChatStatus('Microfone liberado. Ouvindo…');
+    voiceButton.textContent='🎙 Ouvindo…';if(chatMic)chatMic.textContent='🎙 Ouvindo…';
     rec.start();
   }catch(error){
-    activeRecognizer=null;
-    voiceButton.textContent='🎙 Voz';
-    voiceReply(error?.name==='NotAllowedError'?'Permissão do microfone negada. Libere o Microfone no Chrome.':'Não consegui iniciar o microfone. Feche outras chamadas de voz e tente novamente.');
+    activeRecognizer=null;voiceButton.disabled=false;if(chatMic)chatMic.disabled=false;
+    const message=error?.name==='NotAllowedError'?'A permissão do microfone foi negada. No Chrome, abra o cadeado ao lado do endereço, escolha Permissões do site e permita Microfone.':'Não consegui abrir o microfone. Confira se outro app está usando o microfone e tente novamente.';
+    setChatStatus(message);addChatMessage('assistant',message);await say(message);
   }
-};
+  rec.onstart=()=>setChatStatus('Ouvindo agora. Fale seu pedido.');
+  rec.onresult=event=>{
+    const heard=(event.results?.[0]?.[0]?.transcript||'').trim();
+    voiceButton.textContent='🎙 Voz';voiceButton.disabled=false;
+    if(chatMic){chatMic.textContent='🎙 Nova conversa';chatMic.disabled=false}
+    activeRecognizer=null;
+    if(!heard){setChatStatus('Não entendi a fala. Tente de novo.');return}
+    void sendChatMessage(heard);
+  };
+  rec.onerror=async event=>{
+    activeRecognizer=null;voiceButton.textContent='🎙 Voz';voiceButton.disabled=false;
+    if(chatMic){chatMic.textContent='🎙 Nova conversa';chatMic.disabled=false}
+    const errors={'not-allowed':'O Chrome bloqueou o microfone. Libere Microfone nas permissões deste site.','service-not-allowed':'O serviço de reconhecimento de voz está bloqueado. Use o Chrome e confira a internet.','audio-capture':'O tablet não encontrou um microfone disponível.','no-speech':'Não ouvi fala. Fale mais perto e tente novamente.','network':'O reconhecimento de voz precisa de internet no navegador.'};
+    const message=errors[event.error]||'Erro no microfone: '+event.error+'.';
+    setChatStatus(message);addChatMessage('assistant',message);
+  };
+  rec.onend=()=>{
+    activeRecognizer=null;voiceButton.textContent='🎙 Voz';voiceButton.disabled=false;
+    if(chatMic){chatMic.textContent='🎙 Nova conversa';chatMic.disabled=false}
+  };
+}
+voiceButton.onclick=startVoiceConversation;
+chatMic?.addEventListener('click',startVoiceConversation);
 
