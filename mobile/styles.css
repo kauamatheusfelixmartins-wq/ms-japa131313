@@ -85,3 +85,11 @@ header>button{white-space:nowrap}
   .hero{display:flex;flex-direction:column;align-items:stretch}
   .hero .orb{width:100%;height:235px;display:grid}
 }
+
+.team-status.active{color:#75e0a2}
+.team-status.limited{color:#f0ca72}
+.team-status.offline{color:#f0a080}
+.research-sources{display:flex;flex-wrap:wrap;gap:8px;margin-top:11px;padding-top:9px;border-top:1px solid #273548}
+.research-sources b{width:100%;font-size:10px;letter-spacing:.08em;color:#9daec2}
+.research-sources a,.artifact-download{color:#8cecff;font-size:12px;text-decoration:underline;overflow-wrap:anywhere}
+.artifact-download{display:inline-flex;margin-top:11px;padding:9px 12px;border:1px solid #3f7180;border-radius:9px;background:#162734;text-decoration:none;font-weight:700}
