@@ -41,10 +41,29 @@ const voiceButton=document.createElement('button');
 voiceButton.className='ghost';
 voiceButton.textContent='🎙 Voz';
 voiceButton.title='Falar com a equipe ULTRON';
-document.querySelector('header')?.appendChild(voiceButton);
+document.querySelector('header')?.appendChild(voiceButton);const voiceTestButton=document.createElement('button');
+voiceTestButton.className='ghost';
+voiceTestButton.textContent='🔊 Testar voz';
+voiceTestButton.title='Testar a resposta em voz alta';
+voiceTestButton.onclick=()=>say('A voz do ULTRON está funcionando.');
+document.querySelector('header')?.appendChild(voiceTestButton);
 const SpeechRecognition=window.SpeechRecognition||window.webkitSpeechRecognition;
 let activeRecognizer=null;
-function say(text){if('speechSynthesis'in window){speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text);u.lang='pt-BR';speechSynthesis.speak(u)}}
+function say(text){
+  if(!('speechSynthesis' in window)){alert('A fala não está disponível neste navegador. Use o Google Chrome atualizado.');return}
+  window.speechSynthesis.cancel();
+  const u=new SpeechSynthesisUtterance(text);
+  u.lang='pt-BR';
+  u.volume=1;
+  u.rate=.95;
+  u.pitch=1;
+  const voices=window.speechSynthesis.getVoices();
+  const pt=voices.find(v=>/^pt(-|_)/i.test(v.lang))||voices.find(v=>/portuguese|brasil/i.test(v.name));
+  if(pt)u.voice=pt;
+  window.speechSynthesis.resume();
+  window.speechSynthesis.speak(u);
+}
+window.speechSynthesis?.addEventListener?.('voiceschanged',()=>window.speechSynthesis.getVoices());
 function voiceReply(text){say(text);const live=document.querySelector('#connection');if(live)live.textContent=text}
 async function ensureMicrophonePermission(){
   if(!navigator.mediaDevices?.getUserMedia)return true;
