@@ -196,6 +196,26 @@ async function startVoiceConversation(){
   activeRecognizer=rec;
   rec.lang='pt-BR';rec.interimResults=false;rec.maxAlternatives=1;rec.continuous=false;
   voiceButton.disabled=true;if(chatMic)chatMic.disabled=true;
+  rec.onstart=()=>setChatStatus('Ouvindo agora. Fale seu pedido.');
+  rec.onresult=event=>{
+    const heard=(event.results?.[0]?.[0]?.transcript||'').trim();
+    voiceButton.textContent='🎙 Voz';voiceButton.disabled=false;
+    if(chatMic){chatMic.textContent='🎙 Nova conversa';chatMic.disabled=false}
+    activeRecognizer=null;
+    if(!heard){setChatStatus('Não entendi a fala. Tente de novo.');return}
+    void sendChatMessage(heard);
+  };
+  rec.onerror=event=>{
+    activeRecognizer=null;voiceButton.textContent='🎙 Voz';voiceButton.disabled=false;
+    if(chatMic){chatMic.textContent='🎙 Nova conversa';chatMic.disabled=false}
+    const errors={'not-allowed':'O Chrome bloqueou o microfone. Libere Microfone nas permissões deste site.','service-not-allowed':'O serviço de reconhecimento de voz está bloqueado. Use o Chrome e confira a internet.','audio-capture':'O tablet não encontrou um microfone disponível.','no-speech':'Não ouvi fala. Fale mais perto e tente novamente.','network':'O reconhecimento de voz precisa de internet no navegador.'};
+    const message=errors[event.error]||'Erro no microfone: '+event.error+'.';
+    setChatStatus(message);addChatMessage('assistant',message);
+  };
+  rec.onend=()=>{
+    activeRecognizer=null;voiceButton.textContent='🎙 Voz';voiceButton.disabled=false;
+    if(chatMic){chatMic.textContent='🎙 Nova conversa';chatMic.disabled=false}
+  };
   setChatStatus('Pedindo acesso ao microfone…');
   try{
     await ensureMicrophonePermission();
@@ -207,26 +227,6 @@ async function startVoiceConversation(){
     const message=error?.name==='NotAllowedError'?'A permissão do microfone foi negada. No Chrome, abra o cadeado ao lado do endereço, escolha Permissões do site e permita Microfone.':'Não consegui abrir o microfone. Confira se outro app está usando o microfone e tente novamente.';
     setChatStatus(message);addChatMessage('assistant',message);await say(message);
   }
-  rec.onstart=()=>setChatStatus('Ouvindo agora. Fale seu pedido.');
-  rec.onresult=event=>{
-    const heard=(event.results?.[0]?.[0]?.transcript||'').trim();
-    voiceButton.textContent='🎙 Voz';voiceButton.disabled=false;
-    if(chatMic){chatMic.textContent='🎙 Nova conversa';chatMic.disabled=false}
-    activeRecognizer=null;
-    if(!heard){setChatStatus('Não entendi a fala. Tente de novo.');return}
-    void sendChatMessage(heard);
-  };
-  rec.onerror=async event=>{
-    activeRecognizer=null;voiceButton.textContent='🎙 Voz';voiceButton.disabled=false;
-    if(chatMic){chatMic.textContent='🎙 Nova conversa';chatMic.disabled=false}
-    const errors={'not-allowed':'O Chrome bloqueou o microfone. Libere Microfone nas permissões deste site.','service-not-allowed':'O serviço de reconhecimento de voz está bloqueado. Use o Chrome e confira a internet.','audio-capture':'O tablet não encontrou um microfone disponível.','no-speech':'Não ouvi fala. Fale mais perto e tente novamente.','network':'O reconhecimento de voz precisa de internet no navegador.'};
-    const message=errors[event.error]||'Erro no microfone: '+event.error+'.';
-    setChatStatus(message);addChatMessage('assistant',message);
-  };
-  rec.onend=()=>{
-    activeRecognizer=null;voiceButton.textContent='🎙 Voz';voiceButton.disabled=false;
-    if(chatMic){chatMic.textContent='🎙 Nova conversa';chatMic.disabled=false}
-  };
 }
 voiceButton.onclick=startVoiceConversation;
 chatMic?.addEventListener('click',startVoiceConversation);
