@@ -17,3 +17,28 @@
 @keyframes ultronPlanetC{from{transform:rotate(180deg) translateX(145px) rotate(-180deg)}to{transform:rotate(540deg) translateX(145px) rotate(-540deg)}}
 @keyframes ultronPlanetD{from{transform:rotate(270deg) translateX(108px) rotate(-270deg)}to{transform:rotate(630deg) translateX(108px) rotate(-630deg)}}
 @media(prefers-reduced-motion:reduce){.orb:before,.orb:after,.orb strong,.orb .node{animation:none}}
+
+/* Invisible alignment grid: keeps every control evenly spaced without drawing guides. */
+:root{--layout-gap:14px;--layout-radius:14px}
+main{width:min(1180px,100%);padding-inline:clamp(17px,4vw,58px)}
+header{gap:var(--layout-gap);flex-wrap:wrap}
+header>div:first-child{min-width:180px;flex:1}
+header>.pill{white-space:nowrap}
+header>button{white-space:nowrap}
+.hero{gap:clamp(22px,5vw,64px);align-items:center}
+.hero>div:first-child{flex:1;min-width:0}
+.hero-actions{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.hero-actions .primary{margin:0;min-height:42px;display:inline-flex;align-items:center;justify-content:center}
+.metrics{gap:var(--layout-gap)}
+.grid{gap:var(--layout-gap);align-items:stretch}
+.card{height:100%;display:flex;flex-direction:column}
+.card .foot{margin-top:auto}
+.team-grid{gap:var(--layout-gap);align-items:stretch}
+.team-card{height:100%}
+.memory-list,.routine{max-width:100%}
+@media(max-width:650px){
+  header{align-items:stretch}
+  header>button{flex:1}
+  .hero-actions{display:grid;grid-template-columns:1fr}
+  .hero-actions .primary{width:100%;margin:0}
+}
